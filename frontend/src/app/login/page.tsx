@@ -15,9 +15,10 @@ export default function LoginPage() {
 
   useEffect(() => {
     if (isAuthenticated && user) {
-      if (user.role === 'CHEF') {
+      const roleUpper = user.role.toUpperCase();
+      if (roleUpper === 'CHEF') {
         router.push('/kitchen');
-      } else if (user.role === 'CASHIER' || user.role === 'WAITER') {
+      } else if (roleUpper === 'CASHIER' || roleUpper === 'WAITER') {
         router.push('/pos');
       } else {
         router.push('/dashboard');
@@ -53,6 +54,7 @@ export default function LoginPage() {
   const quickRoles = [
     { name: 'Owner', email: 'owner@spicegarden.com', pass: 'owner123' },
     { name: 'Cashier', email: 'cashier@spicegarden.com', pass: 'cashier123' },
+    { name: 'Waiter', email: 'waiter@spicegarden.com', pass: 'waiter123' },
     { name: 'Chef', email: 'chef@spicegarden.com', pass: 'chef123' },
   ];
 
@@ -151,7 +153,7 @@ export default function LoginPage() {
             <span className="text-xs font-semibold uppercase tracking-wider text-zinc-500 block text-center mb-4">
               Quick testing roles
             </span>
-            <div className="grid grid-cols-3 gap-2">
+            <div className="grid grid-cols-4 gap-2">
               {quickRoles.map((role) => (
                 <button
                   key={role.name}

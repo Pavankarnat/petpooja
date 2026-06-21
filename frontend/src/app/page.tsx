@@ -13,9 +13,10 @@ export default function Home() {
       if (!isAuthenticated) {
         router.push('/login');
       } else if (user) {
-        if (user.role === 'CHEF') {
+        const roleUpper = user.role.toUpperCase();
+        if (roleUpper === 'CHEF') {
           router.push('/kitchen');
-        } else if (user.role === 'CASHIER' || user.role === 'WAITER') {
+        } else if (roleUpper === 'CASHIER' || roleUpper === 'WAITER') {
           router.push('/pos');
         } else {
           router.push('/dashboard');

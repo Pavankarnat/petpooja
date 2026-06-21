@@ -28,10 +28,24 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   useEffect(() => {
-    if (!isLoading && !isAuthenticated) {
-      router.push('/login');
+    if (!isLoading) {
+      if (!isAuthenticated) {
+        router.push('/login');
+      } else if (user) {
+        const roleUpper = user.role.toUpperCase();
+        // Chef cannot access any page under /dashboard
+        if (roleUpper === 'CHEF' && pathname.startsWith('/dashboard')) {
+          router.push('/kitchen');
+        }
+        // Cashier/Waiter cannot access overview (/dashboard) or menu config (/dashboard/menu)
+        else if (roleUpper === 'CASHIER' || roleUpper === 'WAITER') {
+          if (pathname === '/dashboard' || pathname.startsWith('/dashboard/menu')) {
+            router.push('/dashboard/tables');
+          }
+        }
+      }
     }
-  }, [isAuthenticated, isLoading, router]);
+  }, [isAuthenticated, isLoading, user, pathname, router]);
 
   if (isLoading || !isAuthenticated) {
     return (
@@ -45,12 +59,16 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
   }
 
   const navItems = [
-    { name: 'Overview', href: '/dashboard', icon: LayoutDashboard },
-    { name: 'POS Billing', href: '/pos', icon: CreditCard },
-    { name: 'Kitchen Feed', href: '/kitchen', icon: ChefHat },
-    { name: 'Menu Config', href: '/dashboard/menu', icon: Utensils },
-    { name: 'Table Layout', href: '/dashboard/tables', icon: QrCode },
+    { name: 'Overview', href: '/dashboard', icon: LayoutDashboard, roles: ['OWNER', 'MANAGER'] },
+    { name: 'POS Billing', href: '/pos', icon: CreditCard, roles: ['OWNER', 'MANAGER', 'CASHIER', 'WAITER'] },
+    { name: 'Kitchen Feed', href: '/kitchen', icon: ChefHat, roles: ['OWNER', 'MANAGER', 'CASHIER', 'WAITER', 'CHEF'] },
+    { name: 'Menu Config', href: '/dashboard/menu', icon: Utensils, roles: ['OWNER', 'MANAGER'] },
+    { name: 'Table Layout', href: '/dashboard/tables', icon: QrCode, roles: ['OWNER', 'MANAGER', 'CASHIER', 'WAITER'] },
   ];
+
+  const filteredNavItems = navItems.filter(item => 
+    item.roles.map(r => r.toUpperCase()).includes(user?.role?.toUpperCase() || '')
+  );
 
   const handleLogout = async () => {
     await logout();
@@ -75,7 +93,7 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
 
           {/* Nav items */}
           <nav className="flex-1 px-4 py-6 space-y-1 overflow-y-auto">
-            {navItems.map((item) => {
+            {filteredNavItems.map((item) => {
               const Icon = item.icon;
               const isActive = pathname === item.href;
               return (
@@ -139,7 +157,7 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
           <div className="fixed inset-0 bg-black/60 backdrop-blur-sm" onClick={() => setMobileMenuOpen(false)} />
           <div className="relative flex flex-col w-64 max-w-xs bg-zinc-900 border-r border-zinc-850 pt-20 pb-4 h-full z-40">
             <nav className="flex-1 px-4 py-4 space-y-1 overflow-y-auto">
-              {navItems.map((item) => {
+              {filteredNavItems.map((item) => {
                 const Icon = item.icon;
                 const isActive = pathname === item.href;
                 return (

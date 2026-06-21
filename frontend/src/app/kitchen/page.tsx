@@ -15,7 +15,9 @@ import {
   VolumeX,
   AlertCircle,
   Loader2,
-  Table as TableIcon
+  Table as TableIcon,
+  LogOut,
+  CreditCard
 } from 'lucide-react';
 
 interface OrderItem {
@@ -39,12 +41,13 @@ interface Order {
 
 export default function KitchenDisplayScreen() {
   const router = useRouter();
-  const { user, isAuthenticated, isLoading } = useAuthStore();
+  const { user, isAuthenticated, isLoading, logout } = useAuthStore();
   
   const [orders, setOrders] = useState<Order[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [soundEnabled, setSoundEnabled] = useState(true);
+  const [reconnectAttempt, setReconnectAttempt] = useState(0);
   const wsRef = useRef<WebSocket | null>(null);
 
   // Authenticate user
@@ -100,13 +103,23 @@ export default function KitchenDisplayScreen() {
   useEffect(() => {
     if (!isAuthenticated || !user?.restaurant_id) return;
 
+    let active = true;
     const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
     const host = window.location.hostname === 'localhost' ? '127.0.0.1' : window.location.hostname;
     const wsUrl = `${protocol}//${host}:8000/api/v1/ws/kitchen/${user.restaurant_id}`;
+    
+    console.log(`Connecting to Kitchen WebSocket (attempt ${reconnectAttempt}):`, wsUrl);
     const ws = new WebSocket(wsUrl);
     wsRef.current = ws;
 
+    ws.onopen = () => {
+      if (active) {
+        console.log("Kitchen WebSocket connected successfully.");
+      }
+    };
+
     ws.onmessage = (event) => {
+      if (!active) return;
       try {
         const message = JSON.parse(event.data);
         console.log("WebSocket event received:", message);
@@ -135,23 +148,28 @@ export default function KitchenDisplayScreen() {
     };
 
     ws.onerror = (err) => {
-      console.error("WebSocket error:", err);
+      if (active) {
+        console.error("WebSocket connection error. Connection might be closed or host unreachable.");
+      }
     };
 
     ws.onclose = () => {
-      console.log("WebSocket disconnected. Retrying in 5 seconds...");
-      setTimeout(() => {
-        if (isAuthenticated && user?.restaurant_id) {
-          // trigger re-render of effect
-          setOrders(prev => [...prev]);
-        }
-      }, 5000);
+      if (active) {
+        console.log("WebSocket disconnected. Retrying in 5 seconds...");
+        setTimeout(() => {
+          if (active && isAuthenticated && user?.restaurant_id) {
+            // increment reconnectAttempt state to trigger effect re-run
+            setReconnectAttempt(prev => prev + 1);
+          }
+        }, 5000);
+      }
     };
 
     return () => {
+      active = false;
       ws.close();
     };
-  }, [isAuthenticated, user, soundEnabled]);
+  }, [isAuthenticated, user, soundEnabled, reconnectAttempt]);
 
   // Advance Order Status
   const handleAdvanceStatus = async (orderId: number, currentStatus: string) => {
@@ -221,10 +239,11 @@ export default function KitchenDisplayScreen() {
       {/* Top Header */}
       <div className="h-16 px-6 border-b border-zinc-900 flex items-center justify-between shrink-0 bg-zinc-900/40 backdrop-blur-xl">
         <div className="flex items-center gap-4">
-          {(user?.role === 'OWNER' || user?.role === 'MANAGER') && (
+          {user && ['OWNER', 'MANAGER', 'CASHIER', 'WAITER'].includes(user.role.toUpperCase()) && (
             <button 
               onClick={() => router.push('/dashboard')} 
               className="p-2 border border-zinc-800 bg-zinc-900/60 hover:bg-zinc-800 rounded-xl text-zinc-400 hover:text-white transition-all cursor-pointer"
+              title="Back to Dashboard"
             >
               <ArrowLeft className="h-4 w-4" />
             </button>
@@ -235,7 +254,19 @@ export default function KitchenDisplayScreen() {
           </div>
         </div>
 
-        <div className="flex items-center gap-4 text-xs font-semibold">
+        <div className="flex items-center gap-3 text-xs font-semibold">
+          {/* POS View Button (for Owner/Manager/Cashier/Waiter) */}
+          {user && ['OWNER', 'MANAGER', 'CASHIER', 'WAITER'].includes(user.role.toUpperCase()) && (
+            <button
+              onClick={() => router.push('/pos')}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-zinc-900 border border-zinc-800 text-zinc-400 hover:text-white transition-all cursor-pointer"
+              title="POS Terminal"
+            >
+              <CreditCard className="h-4 w-4 text-violet-400" />
+              <span>POS Terminal</span>
+            </button>
+          )}
+
           {/* Sound configuration */}
           <button 
             onClick={() => setSoundEnabled(!soundEnabled)} 
@@ -249,6 +280,21 @@ export default function KitchenDisplayScreen() {
             <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
             WS Connected
           </div>
+
+          {/* Logout Button */}
+          {user && user.role.toUpperCase() === 'CHEF' && (
+            <button
+              onClick={async () => {
+                await logout();
+                router.push('/login');
+              }}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-red-500/10 border border-red-500/25 text-red-400 hover:text-red-300 transition-all cursor-pointer font-semibold"
+              title="Logout"
+            >
+              <LogOut className="h-4 w-4" />
+              <span>Logout</span>
+            </button>
+          )}
         </div>
       </div>
 

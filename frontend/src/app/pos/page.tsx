@@ -19,7 +19,9 @@ import {
   CheckCircle,
   AlertCircle,
   Loader2,
-  Table as TableIcon
+  Table as TableIcon,
+  ChefHat,
+  LogOut
 } from 'lucide-react';
 
 interface Category {
@@ -46,7 +48,7 @@ interface Table {
 
 export default function PosBillingScreen() {
   const router = useRouter();
-  const { user, isAuthenticated, isLoading } = useAuthStore();
+  const { user, isAuthenticated, isLoading, logout } = useAuthStore();
   const cart = useCartStore();
   
   // Local state
@@ -195,7 +197,7 @@ export default function PosBillingScreen() {
         {/* Top Header toolbar */}
         <div className="h-16 px-6 border-b border-zinc-900 flex items-center justify-between gap-4 shrink-0 bg-zinc-900/10 backdrop-blur-xl">
           <div className="flex items-center gap-3">
-            {(user?.role === 'OWNER' || user?.role === 'MANAGER') && (
+            {user && ['OWNER', 'MANAGER', 'CASHIER', 'WAITER'].includes(user.role.toUpperCase()) && (
               <button 
                 onClick={() => router.push('/dashboard')} 
                 className="p-2 border border-zinc-800 bg-zinc-900/60 hover:bg-zinc-800 rounded-xl text-zinc-400 hover:text-white transition-all cursor-pointer flex items-center justify-center"
@@ -210,16 +212,33 @@ export default function PosBillingScreen() {
             </div>
           </div>
 
-          {/* Search bar */}
-          <div className="relative w-72">
-            <Search className="absolute left-3.5 top-2.5 h-4 w-4 text-zinc-500" />
-            <input
-              type="text"
-              placeholder="Search items by name..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="glass-input block w-full rounded-xl py-2 pl-10 pr-4 text-xs text-white"
-            />
+          {/* Right Toolbar Actions */}
+          <div className="flex items-center gap-3">
+            {/* Search bar */}
+            <div className="relative w-64">
+              <Search className="absolute left-3.5 top-2.5 h-4 w-4 text-zinc-500" />
+              <input
+                type="text"
+                placeholder="Search items by name..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="glass-input block w-full rounded-xl py-2 pl-10 pr-4 text-xs text-white"
+              />
+            </div>
+
+            {/* Kitchen Feed Button (for Owner/Manager/Cashier/Waiter) */}
+            {user && ['OWNER', 'MANAGER', 'CASHIER', 'WAITER'].includes(user.role.toUpperCase()) && (
+              <button
+                onClick={() => router.push('/kitchen')}
+                className="p-2 border border-zinc-800 bg-zinc-900/60 hover:bg-zinc-800 rounded-xl text-zinc-400 hover:text-white transition-all cursor-pointer flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold"
+                title="Kitchen View"
+              >
+                <ChefHat className="h-4 w-4 text-violet-400" />
+                <span className="hidden sm:inline">Kitchen</span>
+              </button>
+            )}
+
+
           </div>
         </div>
 

@@ -42,9 +42,9 @@ interface DashboardSummary {
 }
 
 interface TopItem {
-  item_name: string;
+  name: string;
   quantity: number;
-  total_revenue: number;
+  revenue: number;
 }
 
 interface HourlySales {
@@ -66,17 +66,35 @@ export default function DashboardOverview() {
       try {
         setLoading(true);
         const [summaryData, itemsData, hourlyData, ordersData] = await Promise.all([
-          api.get<DashboardSummary>('/dashboard/summary'),
+          api.get<any>('/dashboard/summary'),
           api.get<TopItem[]>('/dashboard/top-items'),
-          api.get<HourlySales[]>('/dashboard/hourly'),
+          api.get<any[]>('/dashboard/hourly'),
           api.get<{ items: any[] }>('/orders', { params: { per_page: 5 } })
         ]);
 
-        setSummary(summaryData);
+        const summaryDataMapped: DashboardSummary = {
+          today_sales: summaryData.today?.revenue || 0,
+          sales_change_pct: 0,
+          order_count: summaryData.today?.total_orders || 0,
+          order_change_pct: 0,
+          average_order_value: summaryData.today?.avg_order_value || 0,
+          aov_change_pct: 0,
+          active_tables: summaryData.tables?.occupied || 0,
+          order_type_breakdown: {
+            DINE_IN: summaryData.today?.dine_in_orders || 0,
+            TAKEAWAY: summaryData.today?.takeaway_orders || 0,
+            DELIVERY: summaryData.today?.delivery_orders || 0,
+          }
+        };
+
+        setSummary(summaryDataMapped);
         setTopItems(itemsData);
+        
         // Format hourly data for the chart (convert 24h to 12h format for display)
         const formattedHourly = hourlyData.map(h => ({
-          ...h,
+          hour: h.hour,
+          sales: h.revenue,
+          order_count: h.orders,
           name: h.hour === 12 ? '12 PM' : h.hour > 12 ? `${h.hour - 12} PM` : h.hour === 0 ? '12 AM' : `${h.hour} AM`
         }));
         setHourlySales(formattedHourly);
@@ -104,8 +122,8 @@ export default function DashboardOverview() {
 
         {/* Stats Grid Skeleton */}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-          {[...Array(4)].map((_, i) => (
-            <div key={i} className="h-32 bg-zinc-900 border border-zinc-850 rounded-2xl p-6" />
+          {[1, 2, 3, 4].map((i) => (
+            <div key={`skeleton-card-${i}`} className="h-32 bg-zinc-900 border border-zinc-850 rounded-2xl p-6" />
           ))}
         </div>
 
@@ -255,15 +273,16 @@ export default function DashboardOverview() {
                       <stop offset="95%" stopColor="#8b5cf6" stopOpacity={0}/>
                     </linearGradient>
                   </defs>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#27272a" vertical={false} />
-                  <XAxis dataKey="name" stroke="#71717a" fontSize={10} tickLine={false} />
-                  <YAxis stroke="#71717a" fontSize={10} tickLine={false} />
+                  <CartesianGrid key="grid" strokeDasharray="3 3" stroke="#27272a" vertical={false} />
+                  <XAxis key="xaxis" dataKey="name" stroke="#71717a" fontSize={10} tickLine={false} />
+                  <YAxis key="yaxis" stroke="#71717a" fontSize={10} tickLine={false} />
                   <Tooltip 
+                    key="tooltip"
                     contentStyle={{ backgroundColor: '#18181b', borderColor: '#27272a', borderRadius: '12px' }}
                     labelStyle={{ color: '#fff', fontSize: '12px', fontWeight: 'bold' }}
                     itemStyle={{ color: '#c084fc', fontSize: '12px' }}
                   />
-                  <Area type="monotone" dataKey="sales" name="Sales" stroke="#8b5cf6" strokeWidth={2} fillOpacity={1} fill="url(#colorSales)" />
+                  <Area key="area" type="monotone" dataKey="sales" name="Sales" stroke="#8b5cf6" strokeWidth={2} fillOpacity={1} fill="url(#colorSales)" />
                 </AreaChart>
               </ResponsiveContainer>
             ) : (
@@ -280,21 +299,21 @@ export default function DashboardOverview() {
           <p className="text-xs text-zinc-400 mb-6">Highest performing menu articles today</p>
           <div className="space-y-4 flex-1 overflow-y-auto max-h-[300px] pr-2">
             {topItems.map((item, index) => (
-              <div key={item.item_name} className="flex items-center justify-between p-3 rounded-xl bg-zinc-900/60 border border-zinc-800">
+              <div key={item.name} className="flex items-center justify-between p-3 rounded-xl bg-zinc-900/60 border border-zinc-800">
                 <div className="flex items-center gap-3">
                   <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-zinc-800 text-[11px] font-bold text-zinc-400">
                     {index + 1}
                   </span>
                   <div>
-                    <p className="text-xs font-semibold text-white">{item.item_name}</p>
+                    <p className="text-xs font-semibold text-white">{item.name}</p>
                     <p className="text-[10px] text-zinc-500 font-medium">{item.quantity} portions sold</p>
                   </div>
                 </div>
-                <span className="text-xs font-bold text-violet-400">{formatCurrency(item.total_revenue)}</span>
+                <span className="text-xs font-bold text-violet-400">{formatCurrency(item.revenue)}</span>
               </div>
             ))}
             {topItems.length === 0 && (
-              <div className="h-full flex items-center justify-center text-xs text-zinc-500 py-12">
+              <div key="empty-items" className="h-full flex items-center justify-center text-xs text-zinc-500 py-12">
                 No portions sold today yet
               </div>
             )}
@@ -334,10 +353,10 @@ export default function DashboardOverview() {
                   <tr key={order.id} className="text-xs text-zinc-300 hover:bg-zinc-900/20">
                     <td className="py-4 font-bold text-white">{order.order_number}</td>
                     <td className="py-4">
-                      <span className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${
-                        order.order_type === 'DINE_IN' 
+                      <span className={`px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase ${
+                        order.order_type.toLowerCase() === 'dine_in' 
                           ? 'bg-blue-500/10 text-blue-400' 
-                          : order.order_type === 'TAKEAWAY' 
+                          : order.order_type.toLowerCase() === 'takeaway' 
                             ? 'bg-amber-500/10 text-amber-400' 
                             : 'bg-emerald-500/10 text-emerald-400'
                       }`}>
@@ -345,7 +364,7 @@ export default function DashboardOverview() {
                       </span>
                     </td>
                     <td className="py-4 font-medium">
-                      {order.table?.name || (order.customer_phone ? `Call: ${order.customer_phone.substring(0,5)}...` : 'Walk-in')}
+                      {order.table_id ? `Table ${order.table_id}` : (order.customer_phone ? `Call: ${order.customer_phone.substring(0,5)}...` : 'Walk-in')}
                     </td>
                     <td className="py-4 font-bold text-white">{formatCurrency(order.total)}</td>
                     <td className="py-4">
@@ -366,7 +385,7 @@ export default function DashboardOverview() {
                 );
               })}
               {recentOrders.length === 0 && (
-                <tr>
+                <tr key="empty-orders">
                   <td colSpan={6} className="py-8 text-center text-zinc-500 text-xs">
                     No orders recorded today yet
                   </td>
